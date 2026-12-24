@@ -9,6 +9,8 @@
 
 # VCS / caches / local state
 .git
+.vercel/
+.tmp/
 .gitignore
 .gitattributes
 __pycache__/

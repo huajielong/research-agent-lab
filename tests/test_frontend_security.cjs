@@ -106,3 +106,20 @@ test('missing sanitizer falls back to escaped text instead of raw HTML',()=>{
   assert.ok(!html.includes('<style'));
   assert.ok(html.includes('&lt;img'));
 });
+
+test('a cloud checkpoint submits exactly its current step and stops after navigation', async () => {
+  const {context, sent} = client();
+  context.fetch = async (path, options) => {
+    sent.push({path, options});
+    if (path === '/task_status/example') {
+      return {ok:true, json:async()=>({revision:2, status:'running', result:{history:[]}})};
+    }
+    vm.runInContext('state.generation++',context);
+    return {ok:true, json:async()=>({advanced:true})};
+  };
+  await vm.runInContext("pollTask('example',state.generation)", context);
+  const posts = sent.filter(item=>item.options.method === 'POST');
+  assert.deepEqual(posts.map(item=>item.path), ['/task_step/example/2']);
+  assert.equal(vm.runInContext('state.timer',context),null);
+  assert.ok(!sent.some(item=>item.path.includes('task_progress')));
+});

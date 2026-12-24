@@ -207,6 +207,7 @@ marimo/_lsp/
 __marimo__/
 
 # Local configuration, research data and preview artifacts
+.vercel/
 .env.*
 !.env.example
 *.db

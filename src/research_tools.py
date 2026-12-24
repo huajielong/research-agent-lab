@@ -43,6 +43,10 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 
+ON_VERCEL = os.getenv("VERCEL") == "1"
+USE_CROSSREF = ON_VERCEL and not os.getenv("TAVILY_API_KEY")
+
+
 def _build_session(
     user_agent: str = "LF-ADP-Agent/1.0 (mailto:your.email@example.com)",
 ) -> requests.Session:
@@ -56,7 +60,7 @@ def _build_session(
         }
     )
     retry = Retry(
-        total=5,
+        total=0 if ON_VERCEL else 5,
         connect=5,
         read=5,
         backoff_factor=0.6,
@@ -277,8 +281,8 @@ def arxiv_search_tool(
     在 arXiv 上检索，并返回把 `summary` 覆盖为 PDF 抽取文本（尽可能为全文）后的结果。
     """
     # ===== 内部开关 =====
-    _INCLUDE_PDF = True
-    _EXTRACT_TEXT = True
+    _INCLUDE_PDF = not ON_VERCEL
+    _EXTRACT_TEXT = not ON_VERCEL
     _MAX_PAGES = 6
     _TEXT_CHARS = 5000
     _SAVE_FULL_TEXT = False
@@ -292,7 +296,7 @@ def arxiv_search_tool(
 
     out: List[Dict] = []
     try:
-        resp = session.get(api_url, timeout=60)
+        resp = session.get(api_url, timeout=10 if ON_VERCEL else 60)
         resp.raise_for_status()
     except requests.exceptions.RequestException as e:
         return [{"error": "arXiv 搜索暂时不可用，请稍后重试。"}]
@@ -390,7 +394,26 @@ import os
 from dotenv import load_dotenv
 from tavily import TavilyClient
 
-load_dotenv()  # 从 .env 文件加载环境变量
+if not ON_VERCEL:
+    load_dotenv()
+
+
+def crossref_search_tool(query: str, max_results: int = 5) -> list[dict]:
+    """Search scholarly publications by bibliographic query. Return titles, authors, dates and DOI links."""
+    try:
+        resp = requests.get('https://api.crossref.org/works',
+                            params={'query.bibliographic': query, 'rows': max(1, min(8, max_results)),
+                                    'select': 'title,author,published,container-title,DOI,URL'},
+                            headers={'User-Agent': 'research-agent-lab/1.0 (https://github.com/huajielong/research-agent-lab)'},
+                            timeout=10)
+        resp.raise_for_status()
+        return [{'title': (item.get('title') or [''])[0], 'url': item.get('URL'),
+                 'DOI': item.get('DOI'), 'published': item.get('published'),
+                 'authors': [a.get('family', '') for a in item.get('author', [])[:6]],
+                 'venue': (item.get('container-title') or [''])[0]}
+                for item in resp.json()['message']['items']]
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        return [{'error': 'Crossref 文献检索暂时不可用。'}]
 
 
 def tavily_search_tool(

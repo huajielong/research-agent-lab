@@ -22,17 +22,26 @@ from sqlalchemy import create_engine, Column, Text, DateTime, String
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 ROOT = Path(__file__).resolve().parent
-load_dotenv(ROOT / '.env')
+CLOUD = os.getenv('VERCEL') == '1'
+if CLOUD:
+    if not os.getenv('APP_API_KEY', '').strip():
+        raise RuntimeError('请为 Vercel 项目设置 APP_API_KEY。')
+    os.environ.setdefault('OPENAI_MODEL', 'google/gemini-2.5-flash-lite')
+    os.environ.setdefault('OPENAI_MAX_TOKENS', '8192')
+else:
+    load_dotenv(ROOT / '.env')
 from src.security import (authorize, ALLOW_ANONYMOUS, MAX_PROMPT_CHARS,
                           MAX_ACTIVE_TASKS, task_semaphore, sanitize_html, safe_result, env_int)
 # Load model configuration before importing the clients and their default arguments.
 from src.planning_agent import planner_agent, executor_agent_step
+if CLOUD:
+    from src import cloud
 
 DATABASE_URL = os.getenv('DATABASE_URL') or 'sqlite:///' + (ROOT / 'tasks.db').as_posix()
 if DATABASE_URL.startswith('postgres://'):
     DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql://', 1)
 Base = declarative_base()
-engine = create_engine(DATABASE_URL, connect_args={'check_same_thread': False} if DATABASE_URL.startswith('sqlite:') else {})
+engine = None if CLOUD else create_engine(DATABASE_URL, connect_args={'check_same_thread': False} if DATABASE_URL.startswith('sqlite:') else {})
 SessionLocal = sessionmaker(bind=engine)
 
 
@@ -46,17 +55,18 @@ class Task(Base):
     result = Column(Text)
 
 
-if os.getenv('RESET_DB_ON_STARTUP') == '1':
-    Base.metadata.drop_all(bind=engine)
-Base.metadata.create_all(bind=engine)
-# A process restart cannot resume a provider call; keep its saved work visible.
-with SessionLocal() as db:
-    for task in db.query(Task).filter(Task.status == 'running').all():
-        result = json.loads(task.result) if task.result else {}
-        result['error'] = RESTART_ERROR
-        task.result = json.dumps(result, ensure_ascii=False)
-        task.status = 'error'
-    db.commit()
+if not CLOUD:
+    if os.getenv('RESET_DB_ON_STARTUP') == '1':
+        Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    # Only the local process owns its worker threads.
+    with SessionLocal() as db:
+        for task in db.query(Task).filter(Task.status == 'running').all():
+            result = json.loads(task.result) if task.result else {}
+            result['error'] = RESTART_ERROR
+            task.result = json.dumps(result, ensure_ascii=False)
+            task.status = 'error'
+        db.commit()
 
 app = FastAPI(title='Research 工作台')
 app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
@@ -97,7 +107,8 @@ class PromptRequest(BaseModel):
 def read_index(request: Request):
     version = (ROOT / 'static' / 'workspace.js').stat().st_mtime_ns
     return templates.TemplateResponse(request=request, name='index.html',
-                                      context={'workspace_version': version})
+                                      context={'workspace_version': version, 'cloud': CLOUD,
+                                               'crossref': CLOUD and not os.getenv('TAVILY_API_KEY')})
 
 
 @app.get('/api')
@@ -113,6 +124,8 @@ def config():
 
 @app.get('/tasks')
 def list_tasks():
+    if CLOUD:
+        return {'tasks': cloud.list_tasks()}
     with SessionLocal() as db:
         tasks = db.query(Task).order_by(Task.created_at.desc()).limit(50).all()
         return {'tasks': [{'id': t.id, 'prompt': t.prompt, 'status': t.status,
@@ -136,6 +149,8 @@ def batch_delete_tasks(req: DeleteTasksRequest):
 
 def delete_finished_tasks(task_ids):
     ids = list(dict.fromkeys(task_ids))
+    if CLOUD:
+        return cloud.delete_tasks(ids)
     with SessionLocal() as db:
         tasks = db.query(Task).filter(Task.id.in_(ids)).all()
         if len(tasks) != len(ids):
@@ -184,6 +199,8 @@ def cache_completed_progress(task_id):
 
 @app.post('/generate_report')
 def generate_report(req: PromptRequest):
+    if CLOUD:
+        return cloud.create_task(req.prompt)
     # Serialize admission and insertion; queued tasks count towards the cap.
     with task_lock:
         with SessionLocal() as db:
@@ -227,6 +244,8 @@ def _plan_and_run(task_id, prompt):
 
 @app.get('/task_progress/{task_id}')
 def get_task_progress(task_id: str):
+    if CLOUD:
+        return {'steps': cloud.status(task_id)['result']['history']}
     with progress_lock:
         cached = copy.deepcopy(task_progress.get(task_id))
     if cached is not None:
@@ -241,6 +260,8 @@ def get_task_progress(task_id: str):
 
 @app.get('/task_status/{task_id}')
 def get_task_status(task_id: str):
+    if CLOUD:
+        return cloud.status(task_id)
     with SessionLocal() as db:
         task = db.get(Task, task_id)
         if not task:
@@ -249,6 +270,13 @@ def get_task_status(task_id: str):
         if result and result.get('html_report'):
             result['markdown_report'] = markdownify(result['html_report'], heading_style='ATX').strip() + '\n'
         return {'status': task.status, 'prompt': task.prompt, 'result': result}
+
+
+if CLOUD:
+    @app.post('/task_step/{task_id}/{revision}')
+    def advance_task(task_id: str, revision: int):
+        with task_semaphore:
+            return cloud.advance(task_id, revision, planner_agent, executor_agent_step)
 
 
 def run_agent_workflow(task_id: str, prompt: str, initial_plan_steps: list):

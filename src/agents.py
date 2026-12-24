@@ -7,12 +7,23 @@ from datetime import datetime
 from urllib import response
 from aisuite import Client
 from src.research_tools import (
+    ON_VERCEL, USE_CROSSREF, crossref_search_tool,
     arxiv_search_tool,
     tavily_search_tool,
     wikipedia_search_tool,
 )
 
 client = Client()
+
+
+def model_client():
+    # The deployment token rotates. Resolve it within the request, never from a browser field.
+    if ON_VERCEL and not os.getenv('OPENAI_API_KEY'):
+        from vercel.oidc import get_vercel_oidc_token_sync
+        token = os.getenv('AI_GATEWAY_API_KEY') or get_vercel_oidc_token_sync()
+        return Client(provider_configs={'openai': {'api_key': token, 'timeout': 90, 'max_retries': 1,
+                                                   'base_url': 'https://ai-gateway.vercel.sh/v1'}})
+    return client
 
 
 def _default_model(fallback: str) -> str:
@@ -31,14 +42,18 @@ def research_agent(
     print("🔍 研究智能体")
     print("==================================")
 
+    if USE_CROSSREF:
+        search_tool = crossref_search_tool
+        search_scope = "Find scholarly publications, dates, authors and DOI links in Crossref"
+    else:
+        search_tool = tavily_search_tool
+        search_scope = "Search the web for news, industry reports, websites and recent developments"
     full_prompt = f"""
 You are an advanced research assistant with expertise in information retrieval and academic research methodology. Your mission is to gather comprehensive, accurate, and relevant information on any topic requested by the user.
 
 ## AVAILABLE RESEARCH TOOLS:
 
-1. **`tavily_search_tool`**: General web search engine
-   - USE FOR: Recent news, current events, blogs, websites, industry reports, and non-academic sources
-   - BEST FOR: Up-to-date information, diverse perspectives, practical applications, and general knowledge
+1. **`{search_tool.__name__}`**: {search_scope}
 
 2. **`arxiv_search_tool`**: Academic publication database
    - USE FOR: Peer-reviewed research papers, technical reports, and scholarly articles
@@ -69,7 +84,7 @@ You are an advanced research assistant with expertise in information retrieval a
 ## TOOL SELECTION GUIDELINES:
 
 - For scientific/academic questions in supported domains → Use `arxiv_search_tool`
-- For recent developments, news, or practical information → Use `tavily_search_tool`
+- {search_scope} → Use `{search_tool.__name__}`
 - For fundamental concepts or historical context → Use `wikipedia_search_tool`
 - For comprehensive research → Use multiple tools strategically
 - NEVER use `arxiv_search_tool` for domains outside its supported list
@@ -90,10 +105,10 @@ USER RESEARCH REQUEST:
 """.strip()
 
     messages = [{"role": "user", "content": full_prompt}]
-    tools = [arxiv_search_tool, tavily_search_tool, wikipedia_search_tool]
+    tools = [arxiv_search_tool, search_tool, wikipedia_search_tool]
 
     try:
-        resp = client.chat.completions.create(
+        resp = model_client().chat.completions.create(
             model=model,
             messages=messages,
             tools=tools,
@@ -157,7 +172,6 @@ USER RESEARCH REQUEST:
             )
             content += "\n\n" + tools_html
 
-        print("✅ 输出：\n", content)
         return content, messages
 
     except Exception as e:
@@ -239,7 +253,7 @@ INTERNAL CHECKLIST (DO NOT INCLUDE IN OUTPUT):
     ]
 
     def _call(messages_, budget_=None):
-        resp = client.chat.completions.create(
+        resp = model_client().chat.completions.create(
             model=model,
             messages=messages_,
             temperature=0,
@@ -289,7 +303,6 @@ INTERNAL CHECKLIST (DO NOT INCLUDE IN OUTPUT):
             piece, finish = _call(msgs, budget)
             content = piece
 
-    print("✅ 输出：\n", content)
     return content, messages
 
 
@@ -334,10 +347,9 @@ Return only the revised, polished text in Markdown format without explanatory co
         {"role": "user", "content": prompt},
     ]
 
-    response = client.chat.completions.create(
+    response = model_client().chat.completions.create(
         model=model, messages=messages, temperature=0
     )
 
     content = response.choices[0].message.content
-    print("✅ 输出：\n", content)
     return content, messages

@@ -11,15 +11,10 @@ openai
 tavily-python
 wikipedia
 requests
-aisuite
+aisuite==0.2.0
+vercel-blob==0.5.1
 docstring_parser
 
 # 核心依赖
 pdfminer.six
 pymupdf           # 可选，但推荐：PDF 文本抽取更快、效果更好
-
-# 你在其他代码片段中用到的 Web/知识类工具（可选）
-python-dotenv
-
-# 通过 SQLAlchemy 使用 SQLite
-SQLAlchemy

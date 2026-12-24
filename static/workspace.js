@@ -16,10 +16,10 @@ function richText(element, text) {
   element.innerHTML = safeHtml(text);
   element.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
 }
-async function api(path, options = {}) {
+async function api(path, options = {}, timeout = 20000) {
   const headers = new Headers(options.headers);
   if (accessKey) headers.set('X-API-Key', accessKey);
-  const response = await fetch(path, { ...options, headers, signal: AbortSignal.timeout(20000) });
+  const response = await fetch(path, { ...options, headers, signal: AbortSignal.timeout(timeout) });
   if (!response.ok) {
     if (response.status === 401) {
       accessKey = '';
@@ -166,6 +166,7 @@ function stepName(title, index) {
   if (/^extract\b/.test(action)) return '提取关键信息';
   if (/^(synthesi[sz]e|combine|integrate)\b/.test(action)) return '整合研究证据';
   if (action.includes('tavily')) return '检索网页资料';
+  if (action.includes('crossref')) return '检索学术文献';
   if (action.includes('arxiv')) return '匹配学术论文';
   return /[\u4e00-\u9fff]/.test(title) ? title : `研究步骤 ${index + 1}`;
 }
@@ -227,7 +228,8 @@ function renderTask() {
 async function pollTask(id, generation) {
   try {
     const task = await api('/task_status/' + encodeURIComponent(id));
-    const progress = await api('/task_progress/' + encodeURIComponent(id));
+    const cloud = Number.isInteger(task.revision);
+    const progress = cloud ? {steps: task.result.history} : await api('/task_progress/' + encodeURIComponent(id));
     if (generation !== state.generation) return;
     const previousSteps = state.steps;
     state.steps = progress.steps || task.result?.history || [];
@@ -243,9 +245,17 @@ async function pollTask(id, generation) {
       if (report) showTab('report');
     }
     renderTask();
-    notice(task.result?.error || '');
-    if (state.status === 'running') state.timer = setTimeout(() => pollTask(id, generation), 2000);
-    else loadHistory();
+    notice(task.result?.error || (cloud && state.status === 'running'
+      ? '云端按步骤保存进度。请保持页面打开，离开后可从研究记录继续。' : ''));
+    if (state.status === 'running') {
+      let delay = 2000;
+      if (cloud) {
+        const result = await api('/task_step/' + encodeURIComponent(id) + '/' + task.revision, {method:'POST'}, 310000);
+        if (generation !== state.generation) return;
+        delay = result.advanced ? 300 : 5000;
+      }
+      state.timer = setTimeout(() => pollTask(id, generation), delay);
+    } else loadHistory();
   } catch (error) {
     if (generation !== state.generation) return;
     if (error.status === 404) {

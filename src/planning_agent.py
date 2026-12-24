@@ -3,14 +3,12 @@ import os
 import re
 from typing import List
 from datetime import datetime
-from aisuite import Client
 from src.agents import (
+    model_client, USE_CROSSREF,
     research_agent,
     writer_agent,
     editor_agent,
 )
-
-client = Client()
 
 
 def _default_model(fallback: str) -> str:
@@ -34,12 +32,14 @@ import json, ast
 
 
 def planner_agent(topic: str, model: str = _default_model("openai:o4-mini")) -> List[str]:
+    provider, scope = ("Crossref", "literature") if USE_CROSSREF else ("Tavily", "web")
+    required_first = f"Research agent: Use {provider} to perform a broad {scope} search and collect top relevant items (title, authors, year, venue/source, URL, DOI if available)."
     prompt = f"""
 You are a planning agent responsible for organizing a research workflow using multiple intelligent agents.
 
 🧠 Available agents:
-- Research agent: MUST begin with a broad **web search using Tavily** to identify only **relevant** and **authoritative** items (e.g., high-impact venues, seminal works, surveys, or recent comprehensive sources). The output of this step MUST capture for each candidate: title, authors, year, venue/source, URL, and (if available) DOI.
-- Research agent: AFTER the Tavily step, perform a **targeted arXiv search** ONLY for the candidates discovered in the web step (match by title/author/DOI). If an arXiv preprint/version exists, record its arXiv URL and version info. Do NOT run a generic arXiv search detached from the Tavily results.
+- Research agent: MUST begin with a broad **{scope} search using {provider}** to identify only **relevant** and **authoritative** items (e.g., high-impact venues, seminal works, surveys, or recent comprehensive sources). The output of this step MUST capture for each candidate: title, authors, year, venue/source, URL, and (if available) DOI.
+- Research agent: AFTER the {provider} step, perform a **targeted arXiv search** ONLY for the candidates discovered in the {scope} step (match by title/author/DOI). If an arXiv preprint/version exists, record its arXiv URL and version info. Do NOT run a generic arXiv search detached from the {provider} results.
 - Writer agent: drafts based on research findings.
 - Editor agent: reviews, reflects on, and improves drafts.
 
@@ -50,7 +50,7 @@ Maximum of 7 steps.
 🚫 DO NOT include steps like “create CSV”, “set up repo”, “install packages”.
 ✅ Focus on meaningful research tasks (search, extract, rank, draft, revise).
 ✅ The FIRST step MUST be exactly: 
-"Research agent: Use Tavily to perform a broad web search and collect top relevant items (title, authors, year, venue/source, URL, DOI if available)."
+"{required_first}"
 ✅ The SECOND step MUST be exactly:
 "Research agent: For each collected item, search on arXiv to find matching preprints/versions and record arXiv URLs (if they exist)."
 
@@ -64,7 +64,7 @@ Maximum of 7 steps.
 Topic: "{topic}"
 """
 
-    response = client.chat.completions.create(
+    response = model_client().chat.completions.create(
         model=model,
         messages=[{"role": "user", "content": prompt}],
         temperature=1,
@@ -102,7 +102,6 @@ Topic: "{topic}"
     steps = _coerce_to_list(raw)
 
     # 强制顺序与最小契约（required contract）
-    required_first = "Research agent: Use Tavily to perform a broad web search and collect top relevant items (title, authors, year, venue/source, URL, DOI if available)."
     required_second = "Research agent: For each collected item, search on arXiv to find matching preprints/versions and record arXiv URLs (if they exist)."
     final_required = "Writer agent: Generate the final comprehensive Markdown report with inline citations and a complete References section with clickable links."
 
@@ -121,7 +120,7 @@ Topic: "{topic}"
         if not steps_list or steps_list[0] != required_first:
             steps_list = [required_first] + steps_list
         if len(steps_list) < 2 or steps_list[1] != required_second:
-            # 移除与 Tavily 结果无关的通用 arXiv 步骤
+            # 移除与首轮检索结果无关的通用 arXiv 步骤
             steps_list = (
                 [steps_list[0]]
                 + [required_second]
@@ -175,7 +174,6 @@ def executor_agent_step(step_title: str, history: list, prompt: str):
     step_lower = step_title.lower()
     if "research" in step_lower:
         content, _ = research_agent(prompt=enriched_task)
-        print("🔍 研究智能体输出：", content)
         return step_title, "research_agent", content
     elif "draft" in step_lower or "write" in step_lower:
         content, _ = writer_agent(prompt=enriched_task)

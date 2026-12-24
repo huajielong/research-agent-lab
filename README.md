@@ -6,7 +6,15 @@ Agentic AI 研究智能体的本地 Web 应用。前端根据 ImageGen 设计稿
 
 [观看 19 秒精剪版（MP4，1600 × 1000）](docs/demo/research-workspace-highlights.mp4?raw=true) · [原始录屏（1 分 08 秒，95.7 MiB）](docs/demo/research-workspace.mp4?raw=true)
 
-## 启动
+## Vercel 云端运行
+
+Vercel 从 `main.py` 启动 FastAPI。请在项目的生产环境设置独立的 `APP_API_KEY`，并连接一个**私有** Vercel Blob 存储。云端始终要求访问密钥。持有该密钥的人可以查看和删除同一工作台的所有研究记录。部署不会迁移本地数据库。
+
+云端按步骤执行研究，每步结束后保存进度。请保持研究页面打开。离开后，重新打开对应记录即可继续。若某一步超过 300 秒，该次执行会中断。为避免重复调用，系统不会自动重跑超时的步骤。
+
+默认通过项目的 OIDC 身份使用 Vercel AI Gateway。也可用 `OPENAI_MODEL`、`OPENAI_API_KEY` 和 `OPENAI_BASE_URL` 指定兼容模型服务。请留意[模型用量和免费额度](https://vercel.com/docs/ai-gateway/pricing)。云端未设置 `TAVILY_API_KEY` 时使用 Crossref 文献检索，另可查询 arXiv 摘要和 Wikipedia。需要通用网页搜索时再配置 Tavily。
+
+## 本地启动
 
 Python 3.10+，建议使用虚拟环境：
 
@@ -99,7 +107,7 @@ docker run --rm -p 8000:8000 --env-file .env research-workspace
 
 镜像沿用课程方案，在同一容器运行 PostgreSQL 和 API。启动前必须在 `.env` 设置非空 `POSTGRES_PASSWORD`，没有默认密码；角色及数据库标识符和密码交给 psql 安全引用，DSN 做 URL 编码且不会写入日志。数据库需要持久化时应配置卷或外部 PostgreSQL。`RESET_DB_ON_STARTUP=1` 会清空任务表，日常使用无需设置。
 
-当前工作流适合单进程本地使用；不支持跨进程任务调度、任务取消或服务重启后继续模型调用。
+本地和 Docker 模式使用单进程后台线程，不支持跨进程任务调度、任务取消或服务重启后继续模型调用。
 
 已结束任务的内存进度缓存最多保留 `MAX_PROGRESS_ENTRIES` 条（默认 200），成功和失败均按结束顺序淘汰；运行/排队任务另受 `MAX_ACTIVE_TASKS` 限制，不会因缓存淘汰而中断。数据库历史不会被删除，淘汰后查询自动回退到数据库。
 
