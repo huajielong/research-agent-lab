@@ -54,6 +54,33 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(progress['steps'][-1]['status'], 'done')
         self.assertIn('Report', self.client.get('/task_status/' + task_id).json()['result']['html_report'])
 
+    def test_saved_html_report_is_exported_as_markdown(self):
+        import json
+        report = '<h1>研究报告</h1><p>正文 <strong>重点</strong>及 <a href="https://example.com">来源</a>。</p><table><thead><tr><th>项目</th><th>结果</th></tr></thead><tbody><tr><td>A</td><td>完成</td></tr></tbody></table>'
+        with main.SessionLocal() as db:
+            db.add(main.Task(id='saved-report', prompt='Test', status='done', result=json.dumps({'html_report': report})))
+            db.commit()
+        result = self.client.get('/task_status/saved-report').json()['result']
+        markdown = result['markdown_report']
+        self.assertIn('# 研究报告', markdown)
+        self.assertIn('**重点**', markdown)
+        self.assertIn('[来源](https://example.com)', markdown)
+        self.assertIn('| 项目 | 结果 |', markdown)
+        self.assertNotIn('<table>', markdown)
+
+    def test_saved_diagram_keeps_blank_lines_and_indentation_on_export(self):
+        import json
+        from markdown_it import MarkdownIt
+        diagram = '模型层\n    └─ 模型\n\n编排层\n    └─ Agent\n         └─ Tool\n'
+        report = main.sanitize_html('# 架构\n\n```\n' + diagram + '```\n')
+        with main.SessionLocal() as db:
+            db.add(main.Task(id='diagram', status='done', result=json.dumps({'html_report': report})))
+            db.commit()
+        result = self.client.get('/task_status/diagram').json()['result']
+        self.assertEqual(result['html_report'], report)
+        blocks = MarkdownIt().parse(result['markdown_report'])
+        self.assertEqual([block.content for block in blocks if block.type == 'fence'], [diagram])
+
     def test_planning_failure_persisted(self):
         with patch.object(main.threading, 'Thread'):
             task_id = self.client.post('/generate_report', json={'prompt': 'Fail'}).json()['task_id']

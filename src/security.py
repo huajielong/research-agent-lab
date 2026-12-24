@@ -2,6 +2,7 @@
 import copy
 import ipaddress
 import os
+import re
 import secrets
 import threading
 import time
@@ -68,9 +69,12 @@ def authorize(request):
         check_rate(request, 'api:', env_int('POLL_RATE_LIMIT_PER_MINUTE', 120))
 
 
-def sanitize_html(value):
-    # Render Markdown first so autolinks and code fences survive HTML cleaning.
-    rendered = MarkdownIt('commonmark', {'html': True}).enable('table').render(value or '')
+def sanitize_html(value, *, stored=False):
+    # Older tasks can contain raw Markdown. Already rendered blocks must only
+    # be cleaned: parsing them again turns blank lines in <pre> into paragraphs.
+    rendered = value or ''
+    if not (stored and re.match(r'\s*<(?:h[1-6]|hr|p|pre|ul|ol|table|blockquote|div)\b', rendered, re.I)):
+        rendered = MarkdownIt('commonmark', {'html': True}).enable('table').render(rendered)
     # Per-call Cleaner: html5lib parsers must not be shared between worker threads.
     return bleach.clean(rendered, tags=[
         'a', 'abbr', 'b', 'blockquote', 'br', 'code', 'div', 'em', 'h1', 'h2',
@@ -90,8 +94,10 @@ def safe_result(value):
         for key, item in value.items():
             if key == 'error' and isinstance(item, str):
                 value[key] = public_error(item)
+            elif key in ('html_report', 'content') and isinstance(item, str):
+                value[key] = sanitize_html(item, stored=True)
             else:
-                value[key] = sanitize_html(item) if key in ('html_report', 'content') and isinstance(item, str) else safe_result(item)
+                value[key] = safe_result(item)
     elif isinstance(value, list):
         value = [safe_result(item) for item in value]
     return value

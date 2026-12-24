@@ -27,6 +27,49 @@ function client() {
   return {context,element,sent};
 }
 
+test('Markdown download writes Markdown bytes and skips a missing or duplicated HTML export', async () => {
+  const {context, element} = client();
+  const files = [];
+  context.Blob = Blob;
+  context.URL = {createObjectURL(blob) { files.push(blob); return 'blob:report'; }, revokeObjectURL(){}};
+  context.document.body.append = () => {};
+  const link = element('created');
+  link.click = link.remove = () => {};
+  vm.runInContext(`
+    state.report = '<h1>架构</h1>';
+    download('md');
+    state.markdownReport = state.report;
+    download('md');
+    state.markdownReport = '# 架构\\n';
+    download('md');
+  `, context);
+  assert.equal(files.length, 1);
+  assert.equal(await files[0].text(), '# 架构\n');
+  assert.match(link.download, /\.md$/);
+});
+
+test('research inputs and later drafting do not override the current timeline action', () => {
+  const {context, element} = client();
+  context.plan = [
+    'Research agent: Use Tavily to perform a broad web search.',
+    'Research agent: For each collected item, search on arXiv for matching preprints.',
+    'Research agent: Rank and filter the combined Tavily and arXiv results, deduplicate by DOI.',
+    'Research agent: Extract findings and organize a structured comparison matrix for later drafting.',
+    'Writer agent: Draft a structured Chinese report from the comparison matrix.',
+    'Editor agent: Review the draft before the final report.',
+    'Writer agent: Generate the final comprehensive Markdown report.',
+  ];
+  vm.runInContext(`
+    state.steps = plan.map(title => ({title, status:'pending', substeps:[]}));
+    state.selected = 3;
+    renderTask();
+  `, context);
+  const names = [...element('timeline').innerHTML.matchAll(/class="step-name">([^<]+)/g)].map(m => m[1]);
+  assert.deepEqual(names, ['检索网页资料', '匹配学术论文', '筛选资料并去重', '整理对比矩阵',
+    '撰写报告初稿', '审阅与修订', '生成最终报告']);
+  assert.equal(element('detailTitle').textContent, names[3]);
+});
+
 test('Chinese model step title cannot create an HTML node',()=>{
   const {context,element}=client();
   vm.runInContext(`state.steps=[{title:'中文<img src=x onerror="alert(1)">',status:'pending',substeps:[]}];renderTask();`,context);
@@ -42,26 +85,23 @@ test('API helper sends workspace key without putting it in URL',async()=>{
   assert.ok(!request.path.includes('unit-test-key'));
 });
 
-test('raw marked HTML always passes through sanitizer including style restrictions',()=>{
+test('rendered HTML passes directly through the sanitizer without reparsing diagrams',()=>{
   const {context}=client();
-  const marked=require('../static/vendor/marked.min.js');
-  const payload='<p style="position:fixed!important;z-index:999999">Finding</p><img src=x onerror="alert(1)">';
+  const payload='<p style="position:fixed!important;z-index:999999">Finding</p><img src=x onerror="alert(1)">\n<pre><code>模型层\n\n编排层\n    └─ Agent\n</code></pre>';
   const calls=[];
   const purifier={sanitize(html,options){calls.push({html,options});return '<p>Finding</p>';}};
-  context.marked=context.window.marked=marked;
   context.DOMPurify=context.window.DOMPurify=purifier;
-  const result=vm.runInContext(`safeMarkdown(${JSON.stringify(payload)})`,context);
+  const result=vm.runInContext(`safeHtml(${JSON.stringify(payload)})`,context);
   assert.equal(result,'<p>Finding</p>');
   assert.equal(calls.length,1);
-  assert.ok(calls[0].html.includes('onerror'));
+  assert.equal(calls[0].html,payload);
   assert.ok(calls[0].options.FORBID_ATTR.includes('style'));
   assert.ok(calls[0].options.FORBID_TAGS.includes('style'));
 });
 
-test('missing sanitizer falls back to escaped text instead of raw marked output',()=>{
+test('missing sanitizer falls back to escaped text instead of raw HTML',()=>{
   const {context}=client();
-  context.window.marked=context.marked=require('../static/vendor/marked.min.js');
-  const html=vm.runInContext(`safeMarkdown('<img src=x onerror="alert(1)"><style>body{display:none}</style>')`,context);
+  const html=vm.runInContext(`safeHtml('<img src=x onerror="alert(1)"><style>body{display:none}</style>')`,context);
   assert.ok(!html.includes('<img'));
   assert.ok(!html.includes('<style'));
   assert.ok(html.includes('&lt;img'));

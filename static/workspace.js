@@ -1,18 +1,19 @@
 /* Same-origin research client. The task id in the URL makes refresh and sharing recoverable. */
 'use strict';
 const $ = id => document.getElementById(id);
-const state = { tasks: [], id: null, prompt: '', steps: [], selected: -1, status: '', report: '', timer: null, generation: 0, submitting: false, tab: 'process', detailKey: '' };
+const state = { tasks: [], id: null, prompt: '', steps: [], selected: -1, status: '', report: '', markdownReport: '', timer: null, generation: 0, submitting: false, tab: 'process', detailKey: '' };
 const selectedTaskIds = new Set();
 let accessKey = '';
 try { accessKey = sessionStorage.getItem('research-access-key') || ''; } catch {}
 const labels = { pending: '等待执行', running: '正在执行', done: '已完成', error: '执行中断' };
 const escapeText = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function safeMarkdown(text) {
-  if (!window.marked || !window.DOMPurify) return '<pre>' + escapeText(text) + '</pre>';
-  return DOMPurify.sanitize(marked.parse(String(text || '')), { FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style'] });
+function safeHtml(text) {
+  if (!window.DOMPurify) return '<pre>' + escapeText(text) + '</pre>';
+  // Reports and step details have already been rendered by the server.
+  return DOMPurify.sanitize(String(text || ''), { FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style'] });
 }
 function richText(element, text) {
-  element.innerHTML = safeMarkdown(text);
+  element.innerHTML = safeHtml(text);
   element.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
 }
 async function api(path, options = {}) {
@@ -54,7 +55,7 @@ function setPage(history = false) {
 function stopPolling() { clearTimeout(state.timer); state.timer = null; }
 function resetWorkspace() {
   state.generation++; stopPolling();
-  Object.assign(state, { id: null, prompt: '', steps: [], selected: -1, status: '', report: '', detailKey: '' });
+  Object.assign(state, { id: null, prompt: '', steps: [], selected: -1, status: '', report: '', markdownReport: '', detailKey: '' });
   history.replaceState(null, '', location.pathname);
   $('taskPanel').hidden = true; $('promptInput').value = '';
   notice(); setPage(); renderHistory(); $('promptInput').focus();
@@ -147,14 +148,25 @@ async function loadHistory() {
   catch { $('recentTasks').innerHTML = '<p class="sidebar-empty muted">记录加载失败。<button id="retryHistory" class="secondary">重试</button></p>'; }
 }
 function stepName(title, index) {
-  const lower = title.toLowerCase();
-  if (lower.includes('tavily')) return '检索网页资料';
-  if (lower.includes('arxiv')) return '匹配学术论文';
-  if (lower.includes('final') || lower.includes('comprehensive markdown')) return '生成最终报告';
-  if (lower.includes('editor') || lower.includes('review') || lower.includes('revise')) return '审阅与修订';
-  if (lower.includes('outline')) return '构建报告大纲';
-  if (lower.includes('writer') || lower.includes('draft')) return '撰写研究报告';
-  if (lower.includes('synthesi') || lower.includes('rank')) return '整合研究证据';
+  // A step may mention earlier tools or later drafts. Label the assigned action first.
+  const lower = title.trim().toLowerCase();
+  const prefix = lower.match(/^(research|writer|editor)\s+agent\s*[:：]\s*/);
+  const role = prefix?.[1];
+  const action = prefix ? lower.slice(prefix[0].length) : lower;
+  if (role === 'editor' || (!role && /^(editor|review|revise|edit)\b/.test(action))) return '审阅与修订';
+  if (role !== 'research') {
+    if (/\bfinal\b|comprehensive markdown/.test(action)) return '生成最终报告';
+    if (action.includes('outline')) return '构建报告大纲';
+    if (role === 'writer' || /^(writer|draft|write)\b/.test(action)) return '撰写报告初稿';
+  }
+  if (/^(rank|filter|screen|deduplicate|prioritize)\b/.test(action)) {
+    return action.includes('deduplicat') ? '筛选资料并去重' : '筛选与排序资料';
+  }
+  if (action.includes('comparison matrix')) return '整理对比矩阵';
+  if (/^extract\b/.test(action)) return '提取关键信息';
+  if (/^(synthesi[sz]e|combine|integrate)\b/.test(action)) return '整合研究证据';
+  if (action.includes('tavily')) return '检索网页资料';
+  if (action.includes('arxiv')) return '匹配学术论文';
   return /[\u4e00-\u9fff]/.test(title) ? title : `研究步骤 ${index + 1}`;
 }
 function renderDetails() {
@@ -225,6 +237,7 @@ async function pollTask(id, generation) {
     }
     state.status = task.status; state.prompt = task.prompt || state.prompt;
     const report = task.result?.html_report || '';
+    state.markdownReport = task.result?.markdown_report || '';
     if (report !== state.report) {
       state.report = report; richText($('reportContent'), report);
       if (report) showTab('report');
@@ -245,7 +258,7 @@ async function pollTask(id, generation) {
 }
 function openTask(id, prompt = '') {
   stopPolling(); state.generation++;
-  Object.assign(state, {id, prompt, steps: [], selected: -1, status: 'running', report: '', detailKey: ''});
+  Object.assign(state, {id, prompt, steps: [], selected: -1, status: 'running', report: '', markdownReport: '', detailKey: ''});
   history.replaceState(null, '', '?task=' + encodeURIComponent(id));
   setPage(); notice(); showTab('process'); renderTask(); renderHistory();
   $('taskPanel').scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -263,9 +276,15 @@ async function submit(event) {
   } catch (error) { notice('研究提交失败：' + error.message); }
   finally { setBusy(false); }
 }
+function hasMarkdown() {
+  const md = state.markdownReport.trim();
+  if (md && !(md.startsWith('<') && md === state.report.trim())) return true;
+  notice('未获取到 Markdown 格式的报告，请刷新页面后重试。');
+  return false;
+}
 function download(extension) {
-  if (!state.report) return;
-  const content = extension === 'md' ? state.report : '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Research 研究报告</title><style>body{max-width:850px;margin:50px auto;padding:0 24px;font:16px/1.9 sans-serif;color:#222}pre,table{overflow:auto}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:8px}a{color:#333}</style></head><body>' + safeMarkdown(state.report) + '</body></html>';
+  if (!state.report || (extension === 'md' && !hasMarkdown())) return;
+  const content = extension === 'md' ? state.markdownReport : '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Research 研究报告</title><style>body{max-width:850px;margin:50px auto;padding:0 24px;font:16px/1.9 sans-serif;color:#222}pre,table{overflow:auto}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:8px}a{color:#333}</style></head><body>' + safeHtml(state.report) + '</body></html>';
   const url = URL.createObjectURL(new Blob([content], {type: extension === 'md' ? 'text/markdown;charset=utf-8' : 'text/html;charset=utf-8'}));
   const link = document.createElement('a'); link.href = url; link.download = 'research_' + state.id + '.' + extension;
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -331,7 +350,14 @@ document.addEventListener('click', event => { if (innerWidth <= 850 && !event.ta
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSidebar(); });
 $('downloadMd').addEventListener('click', () => download('md'));
 $('downloadHtml').addEventListener('click', () => download('html'));
-$('copyReport').addEventListener('click', async () => { try { await navigator.clipboard.writeText(state.report); $('copyReport').textContent = '已复制'; setTimeout(() => $('copyReport').textContent = '复制全文', 2000); } catch { notice('浏览器未允许复制，请下载报告后复制。'); } });
+$('copyReport').addEventListener('click', async () => {
+  if (!hasMarkdown()) return;
+  try {
+    await navigator.clipboard.writeText(state.markdownReport);
+    $('copyReport').textContent = '已复制';
+    setTimeout(() => $('copyReport').textContent = '复制全文', 2000);
+  } catch { notice('浏览器未允许复制，请下载报告后复制。'); }
+});
 function showAccessDialog() {
   $('accessCancel').hidden = !accessKey;
   if (!$('accessDialog').open) $('accessDialog').showModal();

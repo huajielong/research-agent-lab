@@ -25,6 +25,7 @@ tasks.db.*
 *.sqlite*
 .screenshots/
 docs/design/*.jpg
+docs/demo/*.mp4
 *.log
 
 # Agent instructions and docs are not needed at runtime.

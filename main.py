@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markdownify import markdownify
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import create_engine, Column, Text, DateTime, String
 from sqlalchemy.orm import sessionmaker, declarative_base
@@ -94,7 +95,9 @@ class PromptRequest(BaseModel):
 
 @app.get('/', response_class=HTMLResponse)
 def read_index(request: Request):
-    return templates.TemplateResponse(request=request, name='index.html')
+    version = (ROOT / 'static' / 'workspace.js').stat().st_mtime_ns
+    return templates.TemplateResponse(request=request, name='index.html',
+                                      context={'workspace_version': version})
 
 
 @app.get('/api')
@@ -242,8 +245,10 @@ def get_task_status(task_id: str):
         task = db.get(Task, task_id)
         if not task:
             raise HTTPException(status_code=404, detail='任务不存在')
-        return {'status': task.status, 'prompt': task.prompt,
-                'result': safe_result(json.loads(task.result)) if task.result else None}
+        result = safe_result(json.loads(task.result)) if task.result else None
+        if result and result.get('html_report'):
+            result['markdown_report'] = markdownify(result['html_report'], heading_style='ATX').strip() + '\n'
+        return {'status': task.status, 'prompt': task.prompt, 'result': result}
 
 
 def run_agent_workflow(task_id: str, prompt: str, initial_plan_steps: list):

@@ -1,6 +1,7 @@
 fastapi
 bleach>=6.2,<7
 markdown-it-py>=3,<5
+markdownify>=1.2,<2
 uvicorn[standard]
 sqlalchemy
 psycopg2-binary
