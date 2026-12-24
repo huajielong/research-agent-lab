@@ -2,7 +2,9 @@
 
 Agentic AI 研究智能体的本地 Web 应用。前端根据 ImageGen 设计稿重建，采用 Codex 风格的灰白工作台，使用 Sites 技能的本地开发流程，仍由 FastAPI 提供页面和接口。
 
-[观看工作台演示（MP4，1 分 08 秒，95.7 MiB）](docs/demo/research-workspace.mp4?raw=true) · 查看研究进度、检索记录和最终报告。
+[![19 秒工作台演示：选题、跟踪研究进度、打开历史报告、回看工具调用和导出报告](docs/demo/research-workspace-preview.gif)](docs/demo/research-workspace-highlights.mp4?raw=true)
+
+[观看 19 秒精剪版（MP4，1600 × 1000）](docs/demo/research-workspace-highlights.mp4?raw=true) · [原始录屏（1 分 08 秒，95.7 MiB）](docs/demo/research-workspace.mp4?raw=true)
 
 ## 启动
 
