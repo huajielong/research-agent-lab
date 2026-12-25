@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const state = { tasks: [], id: null, prompt: '', steps: [], selected: -1, status: '', report: '', markdownReport: '', timer: null, generation: 0, submitting: false, tab: 'process', detailKey: '' };
 const selectedTaskIds = new Set();
 let accessKey = '';
-try { accessKey = sessionStorage.getItem('research-access-key') || ''; } catch {}
+const demoData = $('demoData')?.textContent;
 const labels = { pending: '等待执行', running: '正在执行', done: '已完成', error: '执行中断' };
 const escapeText = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function safeHtml(text) {
@@ -207,7 +207,8 @@ function showTab(tab) {
   });
 }
 function renderTask() {
-  $('taskPanel').hidden = false; $('emptyState').hidden = true;
+  $('taskPanel').hidden = false;
+  if (!demoData) $('emptyState').hidden = true;
   $('taskTitle').textContent = state.prompt;
   $('taskBadge').textContent = state.status === 'running' ? (state.steps.length ? '研究进行中' : '正在规划') : labels[state.status] || '读取中';
   $('taskBadge').className = 'status-badge ' + state.status;
@@ -216,7 +217,7 @@ function renderTask() {
   $('progressBar').style.width = percent + '%';
   $('progressTrack').setAttribute('aria-valuenow', percent);
   $('stepCount').textContent = state.steps.length ? `${done} / ${state.steps.length} 步骤` : '';
-  $('progressCaption').textContent = state.status === 'done' ? '研究已完成，报告已保存' : state.status === 'error' ? '研究中断，已保留完成的步骤' : state.steps.length ? '研究工作正在有序进行' : '正在制定研究计划';
+  $('progressCaption').textContent = demoData ? '点选步骤查看详情，或切换到「最终报告」下载示例。' : state.status === 'done' ? '研究已完成，报告已保存' : state.status === 'error' ? '研究中断，已保留完成的步骤' : state.steps.length ? '研究工作正在有序进行' : '正在制定研究计划';
   if (state.selected < 0 && state.steps.length) {
     state.selected = state.steps.findIndex(s => s.status === 'running');
     if (state.selected < 0) state.selected = 0;
@@ -299,65 +300,9 @@ function download(extension) {
   const link = document.createElement('a'); link.href = url; link.download = 'research_' + state.id + '.' + extension;
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-$('researchForm').addEventListener('submit', submit);
-$('promptInput').addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') $('researchForm').requestSubmit(); });
-$('newResearch').addEventListener('click', resetWorkspace);
-$('workspaceHome').addEventListener('click', () => {
-  if (!$('composeSection').hidden && !state.id) return;
-  selectedTaskIds.clear();
-  hideContextMenu();
-  resetWorkspace();
-  window.scrollTo({top: 0, behavior: 'smooth'});
-});
-$('historyNav').addEventListener('click', () => { stopPolling(); state.generation++; $('taskPanel').hidden = true; setPage(true); notice(); loadHistory(); });
-$('historySearch').addEventListener('input', () => { selectedTaskIds.clear(); hideContextMenu(); renderHistory(); });
-$('reusePrompt').addEventListener('click', () => { const prompt = state.prompt; resetWorkspace(); $('promptInput').value = prompt; });
 $('processTab').addEventListener('click', () => showTab('process'));
 $('reportTab').addEventListener('click', () => showTab('report'));
 $('timeline').addEventListener('click', event => { const button = event.target.closest('[data-step]'); if (button) { state.selected = Number(button.dataset.step); renderTask(); } });
-for (const container of [$('recentTasks'), $('historyList')]) container.addEventListener('click', event => {
-  if (event.target.closest('#retryHistory')) return loadHistory();
-  if (event.target.closest('[data-select-id]')) return;
-  const button = event.target.closest('[data-id]'); if (button) openTask(button.dataset.id, state.tasks.find(t => t.id === button.dataset.id)?.prompt);
-});
-
-$('historyList').addEventListener('change', event => {
-  const checkbox = event.target.closest('[data-select-id]');
-  if (!checkbox) return;
-  const id = checkbox.dataset.selectId;
-  if (checkbox.checked) selectedTaskIds.add(id); else selectedTaskIds.delete(id);
-  hideContextMenu(); renderHistory();
-  $('historyList').querySelector(`[data-select-id="${CSS.escape(id)}"]`)?.focus();
-});
-$('historyList').addEventListener('contextmenu', event => {
-  const row = event.target.closest('[data-row-id]');
-  if (row) openContextMenu(event, row);
-});
-$('historyList').addEventListener('keydown', event => {
-  const row = event.target.closest('[data-row-id]');
-  if (row && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) openContextMenu(event, row);
-});
-$('selectAllTasks').addEventListener('change', event => {
-  const query = $('historySearch').value.toLowerCase();
-  const ids = state.tasks.filter(t => t.status !== 'running' && t.prompt.toLowerCase().includes(query)).map(t => t.id);
-  ids.forEach(id => event.target.checked ? selectedTaskIds.add(id) : selectedTaskIds.delete(id));
-  hideContextMenu(); renderHistory();
-});
-$('clearSelection').addEventListener('click', () => { selectedTaskIds.clear(); hideContextMenu(); renderHistory(); });
-$('deleteSelected').addEventListener('click', () => requestDelete([...selectedTaskIds]));
-$('contextDelete').addEventListener('click', () => requestDelete([...selectedTaskIds]));
-document.addEventListener('pointerdown', event => { if (!event.target.closest('#historyContextMenu')) hideContextMenu(); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape') hideContextMenu(); });
-window.addEventListener('resize', hideContextMenu);
-window.addEventListener('scroll', hideContextMenu, true);
-
-$('confirmDelete').addEventListener('click', confirmDelete);
-$('cancelDelete').addEventListener('click', () => { $('deleteDialog').close(); pendingDeleteIds = []; });
-$('deleteDialog').addEventListener('cancel', event => { if (deleting) event.preventDefault(); else pendingDeleteIds = []; });
-document.querySelectorAll('[data-topic]').forEach(button => button.addEventListener('click', () => { $('promptInput').value = button.dataset.topic; $('promptInput').focus(); }));
-document.querySelectorAll('.sidebar-toggle').forEach(button => button.addEventListener('click', () => { if (innerWidth <= 850) document.body.classList.toggle('sidebar-open'); else document.body.classList.toggle('sidebar-collapsed'); }));
-document.addEventListener('click', event => { if (innerWidth <= 850 && !event.target.closest('.sidebar,.sidebar-toggle')) closeSidebar(); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSidebar(); });
 $('downloadMd').addEventListener('click', () => download('md'));
 $('downloadHtml').addEventListener('click', () => download('html'));
 $('copyReport').addEventListener('click', async () => {
@@ -368,6 +313,7 @@ $('copyReport').addEventListener('click', async () => {
     setTimeout(() => $('copyReport').textContent = '复制全文', 2000);
   } catch { notice('浏览器未允许复制，请下载报告后复制。'); }
 });
+
 function showAccessDialog() {
   $('accessCancel').hidden = !accessKey;
   if (!$('accessDialog').open) $('accessDialog').showModal();
@@ -383,23 +329,92 @@ async function loadWorkspace() {
     if (initialTask) openTask(initialTask);
   } catch (error) { notice(error.message); }
 }
-$('accessSettings').addEventListener('click', showAccessDialog);
-$('accessDialog').addEventListener('cancel', event => { if (!accessKey) event.preventDefault(); });
-$('accessCancel').addEventListener('click', () => { $('accessKeyInput').value = ''; $('accessDialog').close(); });
-$('accessForm').addEventListener('submit', async event => {
-  event.preventDefault();
-  accessKey = $('accessKeyInput').value.trim();
-  $('accessError').hidden = true; $('accessSubmit').disabled = true;
-  try {
-    await api('/config');
-    try { sessionStorage.setItem('research-access-key', accessKey); } catch {}
-    $('accessKeyInput').value = ''; $('accessDialog').close(); notice();
-    await loadWorkspace();
-  } catch (error) {
-    $('accessError').textContent = error.message; $('accessError').hidden = false;
-  } finally { $('accessSubmit').disabled = false; }
-});
-api('/api').then(config => {
-  $('accessSettings').hidden = !config.auth_required;
-  if (config.auth_required && !accessKey) showAccessDialog(); else loadWorkspace();
-}).catch(error => notice('无法连接工作台：' + error.message));
+
+function initializeWorkspace() {
+  try { accessKey = sessionStorage.getItem('research-access-key') || ''; } catch {}
+  $('researchForm').addEventListener('submit', submit);
+  $('promptInput').addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') $('researchForm').requestSubmit(); });
+  $('newResearch').addEventListener('click', resetWorkspace);
+  $('workspaceHome').addEventListener('click', () => {
+    if (!$('composeSection').hidden && !state.id) return;
+    selectedTaskIds.clear();
+    hideContextMenu();
+    resetWorkspace();
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  });
+  $('historyNav').addEventListener('click', () => { stopPolling(); state.generation++; $('taskPanel').hidden = true; setPage(true); notice(); loadHistory(); });
+  $('historySearch').addEventListener('input', () => { selectedTaskIds.clear(); hideContextMenu(); renderHistory(); });
+  $('reusePrompt').addEventListener('click', () => { const prompt = state.prompt; resetWorkspace(); $('promptInput').value = prompt; });
+  for (const container of [$('recentTasks'), $('historyList')]) container.addEventListener('click', event => {
+    if (event.target.closest('#retryHistory')) return loadHistory();
+    if (event.target.closest('[data-select-id]')) return;
+    const button = event.target.closest('[data-id]'); if (button) openTask(button.dataset.id, state.tasks.find(t => t.id === button.dataset.id)?.prompt);
+  });
+
+  $('historyList').addEventListener('change', event => {
+    const checkbox = event.target.closest('[data-select-id]');
+    if (!checkbox) return;
+    const id = checkbox.dataset.selectId;
+    if (checkbox.checked) selectedTaskIds.add(id); else selectedTaskIds.delete(id);
+    hideContextMenu(); renderHistory();
+    $('historyList').querySelector(`[data-select-id="${CSS.escape(id)}"]`)?.focus();
+  });
+  $('historyList').addEventListener('contextmenu', event => {
+    const row = event.target.closest('[data-row-id]');
+    if (row) openContextMenu(event, row);
+  });
+  $('historyList').addEventListener('keydown', event => {
+    const row = event.target.closest('[data-row-id]');
+    if (row && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) openContextMenu(event, row);
+  });
+  $('selectAllTasks').addEventListener('change', event => {
+    const query = $('historySearch').value.toLowerCase();
+    const ids = state.tasks.filter(t => t.status !== 'running' && t.prompt.toLowerCase().includes(query)).map(t => t.id);
+    ids.forEach(id => event.target.checked ? selectedTaskIds.add(id) : selectedTaskIds.delete(id));
+    hideContextMenu(); renderHistory();
+  });
+  $('clearSelection').addEventListener('click', () => { selectedTaskIds.clear(); hideContextMenu(); renderHistory(); });
+  $('deleteSelected').addEventListener('click', () => requestDelete([...selectedTaskIds]));
+  $('contextDelete').addEventListener('click', () => requestDelete([...selectedTaskIds]));
+  document.addEventListener('pointerdown', event => { if (!event.target.closest('#historyContextMenu')) hideContextMenu(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') hideContextMenu(); });
+  window.addEventListener('resize', hideContextMenu);
+  window.addEventListener('scroll', hideContextMenu, true);
+
+  $('confirmDelete').addEventListener('click', confirmDelete);
+  $('cancelDelete').addEventListener('click', () => { $('deleteDialog').close(); pendingDeleteIds = []; });
+  $('deleteDialog').addEventListener('cancel', event => { if (deleting) event.preventDefault(); else pendingDeleteIds = []; });
+  document.querySelectorAll('[data-topic]').forEach(button => button.addEventListener('click', () => { $('promptInput').value = button.dataset.topic; $('promptInput').focus(); }));
+  document.querySelectorAll('.sidebar-toggle').forEach(button => button.addEventListener('click', () => { if (innerWidth <= 850) document.body.classList.toggle('sidebar-open'); else document.body.classList.toggle('sidebar-collapsed'); }));
+  document.addEventListener('click', event => { if (innerWidth <= 850 && !event.target.closest('.sidebar,.sidebar-toggle')) closeSidebar(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSidebar(); });
+  $('accessSettings').addEventListener('click', showAccessDialog);
+  $('accessDialog').addEventListener('cancel', event => { if (!accessKey) event.preventDefault(); });
+  $('accessCancel').addEventListener('click', () => { $('accessKeyInput').value = ''; $('accessDialog').close(); });
+  $('accessForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    accessKey = $('accessKeyInput').value.trim();
+    $('accessError').hidden = true; $('accessSubmit').disabled = true;
+    try {
+      await api('/config');
+      try { sessionStorage.setItem('research-access-key', accessKey); } catch {}
+      $('accessKeyInput').value = ''; $('accessDialog').close(); notice();
+      await loadWorkspace();
+    } catch (error) {
+      $('accessError').textContent = error.message; $('accessError').hidden = false;
+    } finally { $('accessSubmit').disabled = false; }
+  });
+  api('/api').then(config => {
+    $('accessSettings').hidden = !config.auth_required;
+    if (config.auth_required && !accessKey) showAccessDialog(); else loadWorkspace();
+  }).catch(error => notice('无法连接工作台：' + error.message));
+}
+
+if (demoData) {
+  // This page has only the report viewer. Never load a session key or query a private API.
+  Object.assign(state, JSON.parse(demoData));
+  renderTask();
+  richText($('reportContent'), state.report);
+} else {
+  initializeWorkspace();
+}

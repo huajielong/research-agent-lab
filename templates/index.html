@@ -4,12 +4,21 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf9f6">
-  <title>Research · 研究工作台</title>
+  <title>Research · {{ '在线体验' if demo else '研究工作台' }}</title>
   <link rel="stylesheet" href="/static/workspace.css?v={{ workspace_version }}">
   <script defer src="/static/vendor/purify.min.js"></script>
   <script defer src="/static/workspace.js?v={{ workspace_version }}"></script>
 </head>
 <body>
+  {% if demo %}
+  <script type="application/json" id="demoData">{{ demo | tojson }}</script>
+  <div class="demo">
+    <header class="topbar">
+      <div class="breadcrumb"><span class="brand-mark">▧</span><strong>Research</strong><span class="slash">/</span>在线体验</div>
+      <a class="secondary" href="/">完整工作台（需密钥） ↗</a>
+    </header>
+    <main class="workspace">
+  {% else %}
   <a class="skip" href="#promptInput">跳到研究输入</a>
   <aside class="sidebar" id="sidebar" aria-label="侧边导航">
     <div class="brand"><span class="brand-mark">▧</span><strong>Research</strong><button class="icon-button sidebar-toggle" aria-label="收起侧栏">◧</button></div>
@@ -33,18 +42,22 @@
         <div class="suggestions"><p>试试这些研究方向</p><div class="suggestion-grid"><button data-topic="请研究大语言模型在科学发现中的应用，关注近两年的代表性工作、实验验证、现有限制，并提供可核验的参考文献。"><span>⚗</span>AI 与科学发现</button><button data-topic="请研究多智能体协作的主要架构，比较任务分解、通信机制和评估方法，并总结适用场景与局限。"><span>♧</span>多智能体协作</button><button data-topic="请研究推理模型的近期技术进展，关注训练方法、测试时计算、评估结果和使用成本，并列出参考来源。"><span>▱</span>推理模型的进展</button></div></div>
       </section>
       <section id="historySection" hidden><div class="eyebrow">RESEARCH LIBRARY</div><h1>每一次探索，都有迹可循。</h1><p class="intro">回看研究过程，继续追问新的问题。</p><label class="sr-only" for="historySearch">搜索研究记录</label><input class="search-input" id="historySearch" type="search" placeholder="搜索研究主题…"><div class="history-selection-bar"><label class="select-all-label"><input type="checkbox" id="selectAllTasks">全选</label><span id="selectionCount" class="muted" role="status">未选择记录</span><button id="deleteSelected" class="selection-delete" hidden>删除所选</button><button id="clearSelection" class="text-button" hidden>取消选择</button></div><p class="history-hint muted">右键记录可删除，勾选复选框可批量删除。</p><div id="historyList" class="history-list"></div></section>
+  {% endif %}
       <div id="notice" class="notice" role="alert" hidden></div>
       <section id="taskPanel" class="task-panel" aria-label="当前研究" hidden>
-        <div class="task-heading"><div><div class="eyebrow">CURRENT RESEARCH</div><h2 id="taskTitle"></h2></div><span class="status-badge" id="taskBadge" role="status"></span></div>
+        <div class="task-heading"><div><div class="eyebrow">{{ '示例研究 · 虚构数据' if demo else 'CURRENT RESEARCH' }}</div><h2 id="taskTitle"></h2></div><span class="status-badge" id="taskBadge" role="status"></span></div>
         <div class="progress-meta"><span id="progressCaption">正在制定研究计划</span><span id="stepCount"></span></div><div id="progressTrack" class="progress-track" role="progressbar" aria-label="研究进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progressBar"></div></div>
-        <div class="task-tabs" role="tablist" aria-label="研究内容"><button role="tab" aria-selected="true" id="processTab" class="selected">研究过程</button><button role="tab" aria-selected="false" id="reportTab" disabled>最终报告</button><div class="tab-spacer"></div><button id="reusePrompt" class="text-button">再次研究</button></div>
+        <div class="task-tabs" role="tablist" aria-label="研究内容"><button role="tab" aria-selected="true" id="processTab" class="selected">研究过程</button><button role="tab" aria-selected="false" id="reportTab" disabled>最终报告</button><div class="tab-spacer"></div>{% if not demo %}<button id="reusePrompt" class="text-button">再次研究</button>{% endif %}</div>
         <div id="processView" class="process-grid" role="tabpanel" aria-labelledby="processTab"><div id="timeline" class="timeline"></div><div class="detail-panel"><div class="detail-heading"><span id="detailTitle">执行详情</span><span id="detailAgent" class="muted"></span></div><div id="stepDetail" class="markdown detail-content"></div></div></div>
         <div id="reportView" role="tabpanel" aria-labelledby="reportTab" hidden><div class="report-toolbar"><span class="muted">研究报告 · Markdown</span><div><button id="copyReport" class="secondary">复制全文</button><button id="downloadMd" class="secondary">下载 .md</button><button id="downloadHtml" class="secondary">下载 .html</button></div></div><article id="reportContent" class="markdown report-content"></article></div>
       </section>
+      {% if not demo %}
       <div id="emptyState" class="empty-state"><div class="empty-symbol">⌕</div><h3>把好奇，变成有据可循的发现</h3><p>输入研究问题，智能体将规划步骤、搜集资料并整理报告。<br>每一步研究过程，都可以展开查看。</p><div class="method-labels"><span>制定计划</span><i>·</i><span>检索证据</span><i>·</i><span>撰写与审阅</span></div></div>
+      {% endif %}
       <footer>ⓘ <span>AI 生成的内容可能存在偏差，请核验关键结论与引用来源。</span><span class="footer-brand">Research / Agentic AI</span></footer>
     </main>
   </div>
+  {% if not demo %}
   <div id="historyContextMenu" class="history-context-menu" role="menu" aria-label="研究记录操作" hidden><button id="contextDelete" role="menuitem">删除</button></div>
   <dialog id="accessDialog" class="delete-dialog" aria-labelledby="accessTitle">
     <form id="accessForm">
@@ -53,6 +66,7 @@
       <label for="accessKeyInput">访问密钥</label>
       <input id="accessKeyInput" class="search-input" type="password" required autocomplete="off" placeholder="输入访问密钥">
       <p id="accessError" class="delete-error" role="alert" hidden></p>
+      <p><a class="breadcrumb-home" href="/?demo=1">没有密钥？体验示例研究 →</a></p>
       <div class="dialog-actions"><button id="accessCancel" class="secondary" type="button" hidden>取消</button><button id="accessSubmit" class="primary" type="submit">连接工作台</button></div>
     </form>
   </dialog>
@@ -63,5 +77,6 @@
     <p id="deleteError" class="delete-error" role="alert" hidden></p>
     <div class="dialog-actions"><button id="cancelDelete" class="secondary" autofocus>取消</button><button id="confirmDelete" class="danger-button">确认删除</button></div>
   </dialog>
+  {% endif %}
 </body>
 </html>

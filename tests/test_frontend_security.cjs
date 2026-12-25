@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 
-function client() {
+function client(sample) {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
@@ -15,6 +15,7 @@ function client() {
     return elements.get(id);
   };
   const sent = [];
+  if (sample) element('demoData').textContent = JSON.stringify(sample);
   const context = vm.createContext({
     document: {getElementById: element, querySelectorAll:()=>[], addEventListener(){},
       body:{classList:{remove(){},toggle(){}}}, createElement:()=>element('created')},
@@ -26,6 +27,18 @@ function client() {
   vm.runInContext(fs.readFileSync('static/workspace.js','utf8'),context);
   return {context,element,sent};
 }
+
+test('public example renders a report without requesting private APIs', () => {
+  const {context,element,sent}=client({
+    id:'demo', prompt:'示例研究', status:'done', report:'<p>示例报告</p>', markdownReport:'示例报告',
+    steps:[{title:'审阅与修订',status:'done',substeps:[{content:'示例详情'}]}],
+  });
+  assert.equal(element('taskTitle').textContent,'示例研究');
+  assert.equal(element('detailTitle').textContent,'审阅与修订');
+  assert.equal(element('reportTab').disabled,false);
+  assert.equal(vm.runInContext('hasMarkdown()',context),true);
+  assert.deepEqual(sent,[]);
+});
 
 test('Markdown download writes Markdown bytes and skips a missing or duplicated HTML export', async () => {
   const {context, element} = client();

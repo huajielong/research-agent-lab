@@ -1,6 +1,10 @@
 # Research · 研究工作台
 
-Agentic AI 研究智能体的本地 Web 应用。前端根据 ImageGen 设计稿重建，采用 Codex 风格的灰白工作台，使用 Sites 技能的本地开发流程，仍由 FastAPI 提供页面和接口。
+输入一个研究问题，查看智能体如何检索资料、撰写和审阅报告，最后导出 Markdown 或 HTML。
+
+**[在线体验 · 无需密钥](https://research-agent-weld-chi.vercel.app/?demo=1)**　·　[进入完整工作台（需密钥）](https://research-agent-weld-chi.vercel.app/)　·　[GitHub 源码](https://github.com/huajielong/research-agent-lab)
+
+在「研究过程」中点选 6 个步骤查看详情，切换到「最终报告」即可复制全文，或下载 Markdown 和 HTML。演示使用虚构数据，不调用模型。新建研究和查看历史记录需要工作台访问密钥。
 
 [![19 秒工作台演示：选题、跟踪研究进度、打开历史报告、回看工具调用和导出报告](docs/demo/research-workspace-preview.gif)](docs/demo/research-workspace-highlights.mp4?raw=true)
 
@@ -8,7 +12,7 @@ Agentic AI 研究智能体的本地 Web 应用。前端根据 ImageGen 设计稿
 
 ## Vercel 云端运行
 
-Vercel 从 `main.py` 启动 FastAPI。请在项目的生产环境设置独立的 `APP_API_KEY`，并连接一个**私有** Vercel Blob 存储。云端始终要求访问密钥。持有该密钥的人可以查看和删除同一工作台的所有研究记录。部署不会迁移本地数据库。
+Vercel 从 `main.py` 启动 FastAPI。请在项目的生产环境设置独立的 `APP_API_KEY`，并连接一个**私有** Vercel Blob 存储。对外演示时可分享 `/?demo=1` 只读页面。请妥善保管密钥，持有者可以查看和删除同一工作台的所有研究记录。部署不会迁移本地数据库。
 
 云端按步骤执行研究，每步结束后保存进度。请保持研究页面打开。离开后，重新打开对应记录即可继续。若某一步超过 300 秒，该次执行会中断。为避免重复调用，系统不会自动重跑超时的步骤。
 

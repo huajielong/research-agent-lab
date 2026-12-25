@@ -106,8 +106,12 @@ class PromptRequest(BaseModel):
 @app.get('/', response_class=HTMLResponse)
 def read_index(request: Request):
     version = (ROOT / 'static' / 'workspace.js').stat().st_mtime_ns
+    demo = None
+    if request.query_params.get('demo') == '1':
+        from src.demo import sample_research
+        demo = sample_research()
     return templates.TemplateResponse(request=request, name='index.html',
-                                      context={'workspace_version': version, 'cloud': CLOUD,
+                                      context={'workspace_version': version, 'cloud': CLOUD, 'demo': demo,
                                                'crossref': CLOUD and not os.getenv('TAVILY_API_KEY')})
 
 

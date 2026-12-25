@@ -40,6 +40,26 @@ class ApiTests(unittest.TestCase):
     def test_blank_prompt_rejected(self):
         self.assertEqual(self.client.post('/generate_report', json={'prompt': '   '}).status_code, 422)
 
+    def test_guest_example_is_public_but_never_opens_a_private_task(self):
+        import json
+        import re
+        with main.SessionLocal() as session:
+            session.add(main.Task(id='private', prompt='private test prompt', status='done'))
+            session.commit()
+        guest = TestClient(main.app)
+        page = guest.get('/?demo=1&task=private')
+        self.assertEqual(page.status_code, 200)
+        sample = json.loads(re.search(r'id="demoData">(.*?)</script>', page.text, re.S)[1])
+        self.assertEqual(sample['id'], 'demo')
+        self.assertIn('虚构示例', sample['markdownReport'])
+        self.assertIn('<table>', sample['report'])
+        self.assertNotIn('private test prompt', page.text)
+        self.assertNotIn('id="accessDialog"', page.text)
+        self.assertNotIn('id="demoData"', guest.get('/').text)
+        self.assertEqual(guest.get('/tasks?demo=1').status_code, 401)
+        self.assertEqual(guest.post('/generate_report?demo=1', json={'prompt':'test'}).status_code, 401)
+        self.assertEqual(guest.post('/tasks/delete?demo=1', json={'task_ids':['private']}).status_code, 401)
+
     def test_history_and_persisted_progress(self):
         with patch.object(main.threading, 'Thread'):
             response = self.client.post('/generate_report', json={'prompt': 'Test research'})
