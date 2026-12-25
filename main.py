@@ -23,6 +23,7 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 
 ROOT = Path(__file__).resolve().parent
 CLOUD = os.getenv('VERCEL') == '1'
+PUBLIC_WORKSPACE = CLOUD and os.getenv('PUBLIC_WORKSPACE', '').strip() == '1'
 if CLOUD:
     if not os.getenv('APP_API_KEY', '').strip():
         raise RuntimeError('请为 Vercel 项目设置 APP_API_KEY。')
@@ -30,7 +31,7 @@ if CLOUD:
     os.environ.setdefault('OPENAI_MAX_TOKENS', '8192')
 else:
     load_dotenv(ROOT / '.env')
-from src.security import (authorize, ALLOW_ANONYMOUS, MAX_PROMPT_CHARS,
+from src.security import (authorize, guest_session, GUEST_COOKIE, ALLOW_ANONYMOUS, MAX_PROMPT_CHARS,
                           MAX_ACTIVE_TASKS, task_semaphore, sanitize_html, safe_result, env_int)
 # Load model configuration before importing the clients and their default arguments.
 from src.planning_agent import planner_agent, executor_agent_step
@@ -80,15 +81,30 @@ MAX_PROGRESS_ENTRIES = env_int('MAX_PROGRESS_ENTRIES', 200)
 
 @app.middleware('http')
 async def protect_workspace(request, call_next):
-    if request.url.path not in ('/', '/api') and not request.url.path.startswith('/static/'):
-        try:
-            authorize(request)
-        except HTTPException as exc:
-            return JSONResponse({'detail': exc.detail}, status_code=exc.status_code,
-                                headers={'Cache-Control': 'no-store'})
+    path = request.url.path
+    if path.startswith('/static/'):
+        return await call_next(request)
+    token = None
+    try:
+        guest = PUBLIC_WORKSPACE and 'X-API-Key' not in request.headers and (
+            path in ('/', '/api', '/config', '/tasks', '/generate_report') or
+            path.startswith(('/tasks/', '/task_status/', '/task_progress/', '/task_step/'))
+        )
+        if path not in ('/', '/api'):
+            authorize(request, guest=guest)
+        if guest and not (path == '/' and request.query_params.get('demo') == '1'):
+            token, browser_id = guest_session(request)
+            request.state.root = f'visitors-v1/{browser_id}/'
+        elif CLOUD:
+            request.state.root = cloud.ROOT
+    except HTTPException as exc:
+        return JSONResponse({'detail': exc.detail}, status_code=exc.status_code,
+                            headers={'Cache-Control': 'no-store'})
     response = await call_next(request)
-    if not request.url.path.startswith('/static/'):
-        response.headers['Cache-Control'] = 'no-store'
+    if token and (path == '/' or token != request.cookies.get(GUEST_COOKIE)):
+        response.set_cookie(GUEST_COOKIE, token, max_age=30 * 86400, secure=True,
+                            httponly=True, samesite='lax', path='/')
+    response.headers['Cache-Control'] = 'no-store'
     return response
 
 
@@ -110,14 +126,16 @@ def read_index(request: Request):
     if request.query_params.get('demo') == '1':
         from src.demo import sample_research
         demo = sample_research()
+    mode = ('private' if request.query_params.get('private') == '1' else 'guest') if PUBLIC_WORKSPACE else 'default'
     return templates.TemplateResponse(request=request, name='index.html',
                                       context={'workspace_version': version, 'cloud': CLOUD, 'demo': demo,
+                                               'mode': mode,
                                                'crossref': CLOUD and not os.getenv('TAVILY_API_KEY')})
 
 
 @app.get('/api')
 def health_check():
-    return {'status': 'ok', 'auth_required': not ALLOW_ANONYMOUS}
+    return {'status': 'ok', 'auth_required': not (ALLOW_ANONYMOUS or PUBLIC_WORKSPACE)}
 
 
 @app.get('/config')
@@ -127,9 +145,9 @@ def config():
 
 
 @app.get('/tasks')
-def list_tasks():
+def list_tasks(request: Request):
     if CLOUD:
-        return {'tasks': cloud.list_tasks()}
+        return {'tasks': cloud.list_tasks(root=request.state.root)}
     with SessionLocal() as db:
         tasks = db.query(Task).order_by(Task.created_at.desc()).limit(50).all()
         return {'tasks': [{'id': t.id, 'prompt': t.prompt, 'status': t.status,
@@ -137,8 +155,8 @@ def list_tasks():
 
 
 @app.delete('/tasks/{task_id}')
-def delete_task(task_id: str):
-    delete_finished_tasks([task_id])
+def delete_task(task_id: str, request: Request):
+    delete_finished_tasks([task_id], request)
     return {'deleted': task_id}
 
 
@@ -147,14 +165,14 @@ class DeleteTasksRequest(BaseModel):
 
 
 @app.post('/tasks/delete')
-def batch_delete_tasks(req: DeleteTasksRequest):
-    return {'deleted': delete_finished_tasks(req.task_ids)}
+def batch_delete_tasks(req: DeleteTasksRequest, request: Request):
+    return {'deleted': delete_finished_tasks(req.task_ids, request)}
 
 
-def delete_finished_tasks(task_ids):
+def delete_finished_tasks(task_ids, request):
     ids = list(dict.fromkeys(task_ids))
     if CLOUD:
-        return cloud.delete_tasks(ids)
+        return cloud.delete_tasks(ids, root=request.state.root)
     with SessionLocal() as db:
         tasks = db.query(Task).filter(Task.id.in_(ids)).all()
         if len(tasks) != len(ids):
@@ -202,9 +220,9 @@ def cache_completed_progress(task_id):
 
 
 @app.post('/generate_report')
-def generate_report(req: PromptRequest):
+def generate_report(req: PromptRequest, request: Request):
     if CLOUD:
-        return cloud.create_task(req.prompt)
+        return cloud.create_task(req.prompt, root=request.state.root)
     # Serialize admission and insertion; queued tasks count towards the cap.
     with task_lock:
         with SessionLocal() as db:
@@ -247,9 +265,9 @@ def _plan_and_run(task_id, prompt):
 
 
 @app.get('/task_progress/{task_id}')
-def get_task_progress(task_id: str):
+def get_task_progress(task_id: str, request: Request):
     if CLOUD:
-        return {'steps': cloud.status(task_id)['result']['history']}
+        return {'steps': cloud.status(task_id, root=request.state.root)['result']['history']}
     with progress_lock:
         cached = copy.deepcopy(task_progress.get(task_id))
     if cached is not None:
@@ -263,9 +281,9 @@ def get_task_progress(task_id: str):
 
 
 @app.get('/task_status/{task_id}')
-def get_task_status(task_id: str):
+def get_task_status(task_id: str, request: Request):
     if CLOUD:
-        return cloud.status(task_id)
+        return cloud.status(task_id, root=request.state.root)
     with SessionLocal() as db:
         task = db.get(Task, task_id)
         if not task:
@@ -278,9 +296,9 @@ def get_task_status(task_id: str):
 
 if CLOUD:
     @app.post('/task_step/{task_id}/{revision}')
-    def advance_task(task_id: str, revision: int):
+    def advance_task(task_id: str, revision: int, request: Request):
         with task_semaphore:
-            return cloud.advance(task_id, revision, planner_agent, executor_agent_step)
+            return cloud.advance(task_id, revision, planner_agent, executor_agent_step, root=request.state.root)
 
 
 def run_agent_workflow(task_id: str, prompt: str, initial_plan_steps: list):

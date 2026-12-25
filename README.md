@@ -2,9 +2,11 @@
 
 输入一个研究问题，查看智能体如何检索资料、撰写和审阅报告，最后导出 Markdown 或 HTML。
 
-**[在线体验 · 无需密钥](https://research-agent-weld-chi.vercel.app/?demo=1)**　·　[进入完整工作台（需密钥）](https://research-agent-weld-chi.vercel.app/)　·　[GitHub 源码](https://github.com/huajielong/research-agent-lab)
+**[打开完整工作台 · 无需密钥](https://research-agent-weld-chi.vercel.app/)**　·　[查看示例报告](https://research-agent-weld-chi.vercel.app/?demo=1)　·　[GitHub 源码](https://github.com/huajielong/research-agent-lab)
 
-在「研究过程」中点选 6 个步骤查看详情，切换到「最终报告」即可复制全文，或下载 Markdown 和 HTML。演示使用虚构数据，不调用模型。新建研究和查看历史记录需要工作台访问密钥。
+打开工作台，输入问题，点击「开始研究」即可生成真实报告。无需注册或填写密钥。研究期间请保持页面打开，完成后可复制全文或下载 Markdown 和 HTML。只想看看效果，可以打开使用虚构数据的只读示例。
+
+研究记录保存在云端，通过当前浏览器的 Cookie 访问。换浏览器、清除 Cookie 或连续 30 天未打开工作台后，将无法找回原来的访客记录。请及时下载报告，勿提交敏感信息。
 
 [![19 秒工作台演示：选题、跟踪研究进度、打开历史报告、回看工具调用和导出报告](docs/demo/research-workspace-preview.gif)](docs/demo/research-workspace-highlights.mp4?raw=true)
 
@@ -12,7 +14,9 @@
 
 ## Vercel 云端运行
 
-Vercel 从 `main.py` 启动 FastAPI。请在项目的生产环境设置独立的 `APP_API_KEY`，并连接一个**私有** Vercel Blob 存储。对外演示时可分享 `/?demo=1` 只读页面。请妥善保管密钥，持有者可以查看和删除同一工作台的所有研究记录。部署不会迁移本地数据库。
+Vercel 从 `main.py` 启动 FastAPI。自行部署时请设置 `APP_API_KEY`，并连接一个**私有** Vercel Blob 存储。默认只开放密钥工作台和 `/?demo=1` 只读示例。部署不会迁移本地数据库。
+
+要开放完整工作台，请在 Vercel 生产环境设置 `PUBLIC_WORKSPACE=1` 并重新部署。访客使用各自的浏览器会话，模型和搜索用量计入部署者的账户。原工作台仍可通过 `/?private=1` 输入密钥访问。移除该变量并重新部署即可关闭访客入口。
 
 云端按步骤执行研究，每步结束后保存进度。请保持研究页面打开。离开后，重新打开对应记录即可继续。若某一步超过 300 秒，该次执行会中断。为避免重复调用，系统不会自动重跑超时的步骤。
 
@@ -44,9 +48,9 @@ TAVILY_API_KEY=your-tavily-key
 
 默认必须设置 `APP_API_KEY`，否则应用拒绝启动。打开页面后输入访问密钥；浏览器只在当前标签页会话保存它，并在私有 API 请求中通过 `X-API-Key` 请求头发送。查询、生成和单条/批量删除记录都要求鉴权。仅限本机临时演示，可显式设置 `ALLOW_ANONYMOUS=1`；已有访问密钥时该开关不能绕过鉴权。部署到远程时使用 HTTPS。
 
-这是单个共享工作台：持有同一密钥的使用者可以查看和管理全部研究记录，不提供多用户账户或租户隔离。`/`、静态资源和 `/api` 健康检查公开，其余路由需要密钥。生成接口有限流、排队总量和模型并发上限，参数见 `.env.example`。
+本地模式使用单个共享工作台。持有同一密钥的使用者可以查看和管理本地工作台的全部研究记录。`/`、静态资源和 `/api` 健康检查公开。生成接口有限流、排队总量和模型并发上限，参数见 `.env.example`。
 
-模型需要支持工具调用。配置不会在页面或接口中公开密钥。页面顶部显示配置的模型名称；
+模型需要支持工具调用。页面顶部显示配置的模型名称。
 
 ## 使用
 

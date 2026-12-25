@@ -5,6 +5,7 @@ const state = { tasks: [], id: null, prompt: '', steps: [], selected: -1, status
 const selectedTaskIds = new Set();
 let accessKey = '';
 const demoData = $('demoData')?.textContent;
+const workspaceMode = $('researchForm')?.dataset?.mode;
 const labels = { pending: '等待执行', running: '正在执行', done: '已完成', error: '执行中断' };
 const escapeText = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function safeHtml(text) {
@@ -21,7 +22,7 @@ async function api(path, options = {}, timeout = 20000) {
   if (accessKey) headers.set('X-API-Key', accessKey);
   const response = await fetch(path, { ...options, headers, signal: AbortSignal.timeout(timeout) });
   if (!response.ok) {
-    if (response.status === 401) {
+    if (response.status === 401 && workspaceMode !== 'guest') {
       accessKey = '';
       try { sessionStorage.removeItem('research-access-key'); } catch {}
       state.generation++; stopPolling(); state.tasks = []; renderHistory();
@@ -56,7 +57,7 @@ function stopPolling() { clearTimeout(state.timer); state.timer = null; }
 function resetWorkspace() {
   state.generation++; stopPolling();
   Object.assign(state, { id: null, prompt: '', steps: [], selected: -1, status: '', report: '', markdownReport: '', detailKey: '' });
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', workspaceMode === 'private' ? '?private=1' : location.pathname);
   $('taskPanel').hidden = true; $('promptInput').value = '';
   notice(); setPage(); renderHistory(); $('promptInput').focus();
 }
@@ -270,7 +271,7 @@ async function pollTask(id, generation) {
 function openTask(id, prompt = '') {
   stopPolling(); state.generation++;
   Object.assign(state, {id, prompt, steps: [], selected: -1, status: 'running', report: '', markdownReport: '', detailKey: ''});
-  history.replaceState(null, '', '?task=' + encodeURIComponent(id));
+  history.replaceState(null, '', (workspaceMode === 'private' ? '?private=1&task=' : '?task=') + encodeURIComponent(id));
   setPage(); notice(); showTab('process'); renderTask(); renderHistory();
   $('taskPanel').scrollIntoView({behavior: 'smooth', block: 'start'});
   pollTask(id, state.generation);
@@ -331,7 +332,6 @@ async function loadWorkspace() {
 }
 
 function initializeWorkspace() {
-  try { accessKey = sessionStorage.getItem('research-access-key') || ''; } catch {}
   $('researchForm').addEventListener('submit', submit);
   $('promptInput').addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') $('researchForm').requestSubmit(); });
   $('newResearch').addEventListener('click', resetWorkspace);
@@ -388,12 +388,18 @@ function initializeWorkspace() {
   document.querySelectorAll('.sidebar-toggle').forEach(button => button.addEventListener('click', () => { if (innerWidth <= 850) document.body.classList.toggle('sidebar-open'); else document.body.classList.toggle('sidebar-collapsed'); }));
   document.addEventListener('click', event => { if (innerWidth <= 850 && !event.target.closest('.sidebar,.sidebar-toggle')) closeSidebar(); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSidebar(); });
+  if (workspaceMode === 'guest') {
+    loadWorkspace();
+    return;
+  }
+  try { accessKey = sessionStorage.getItem('research-access-key') || ''; } catch {}
   $('accessSettings').addEventListener('click', showAccessDialog);
   $('accessDialog').addEventListener('cancel', event => { if (!accessKey) event.preventDefault(); });
   $('accessCancel').addEventListener('click', () => { $('accessKeyInput').value = ''; $('accessDialog').close(); });
   $('accessForm').addEventListener('submit', async event => {
     event.preventDefault();
     accessKey = $('accessKeyInput').value.trim();
+    if (!accessKey) return;
     $('accessError').hidden = true; $('accessSubmit').disabled = true;
     try {
       await api('/config');
@@ -405,8 +411,9 @@ function initializeWorkspace() {
     } finally { $('accessSubmit').disabled = false; }
   });
   api('/api').then(config => {
-    $('accessSettings').hidden = !config.auth_required;
-    if (config.auth_required && !accessKey) showAccessDialog(); else loadWorkspace();
+    const needsKey = workspaceMode === 'private' || config.auth_required;
+    $('accessSettings').hidden = !needsKey;
+    if (needsKey && !accessKey) showAccessDialog(); else loadWorkspace();
   }).catch(error => notice('无法连接工作台：' + error.message));
 }
 

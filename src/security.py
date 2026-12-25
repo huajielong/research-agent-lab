@@ -1,5 +1,6 @@
-"""Shared-workspace authentication and output boundaries (one key = one workspace)."""
+"""Private workspace authentication, guest sessions and output boundaries."""
 import copy
+import hashlib
 import ipaddress
 import os
 import re
@@ -57,8 +58,24 @@ def check_rate(request, prefix, limit):
                 rate_events.pop(old, None)
 
 
-def authorize(request):
-    if not ALLOW_ANONYMOUS:
+GUEST_COOKIE = '__Host-research'
+
+
+def guest_session(request):
+    """Return an opaque browser session, never a user-supplied storage path."""
+    token = request.cookies.get(GUEST_COOKIE, '')
+    if request.method not in ('GET', 'HEAD'):
+        if request.headers.get('sec-fetch-site', 'same-origin') != 'same-origin':
+            raise HTTPException(403, '请在工作台页面内提交请求。')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+            raise HTTPException(403, '请允许本站使用 Cookie，刷新页面后再试。')
+    elif not re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+        token = secrets.token_urlsafe(32)
+    return token, hashlib.sha256(token.encode()).hexdigest()
+
+
+def authorize(request, *, guest=False):
+    if not guest and not ALLOW_ANONYMOUS:
         supplied = request.headers.get('X-API-Key', '')
         if not secrets.compare_digest(supplied.encode(), APP_API_KEY.encode()):
             check_rate(request, 'auth:', env_int('AUTH_FAILURE_LIMIT', 5))

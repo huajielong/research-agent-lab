@@ -13,10 +13,10 @@ from src.security import MAX_ACTIVE_TASKS, sanitize_html
 ROOT = 'research-v1/'
 
 
-def _prefix(task_id):
+def _prefix(task_id, root=ROOT):
     try:
         if str(UUID(task_id)) == task_id:
-            return ROOT + task_id + '/'
+            return root + task_id + '/'
     except ValueError:
         pass
     raise HTTPException(404, '任务不存在')
@@ -31,11 +31,11 @@ def _read(path):
     return json.loads(blob.get_blob(path, access='private').body)
 
 
-def _catalog(prefix=ROOT):
+def _catalog(prefix):
     # Each snapshot has a distinct path, so stale cached reads cannot roll back a step.
     entries = {}
     for item in blob.query_blobs(prefix=prefix):
-        _, task_id, name = item.pathname.split('/')
+        _, task_id, name = item.pathname.rsplit('/', 2)
         entries.setdefault(task_id, {})[name] = item
     return entries
 
@@ -54,31 +54,31 @@ def _state(files):
     return int(number), status, latest
 
 
-def _files(task_id):
-    return _catalog(_prefix(task_id)).get(task_id, {})
+def _files(task_id, root):
+    return _catalog(_prefix(task_id, root)).get(task_id, {})
 
 
-def create_task(prompt):
-    if sum(_state(f)[1] == 'running' for f in _catalog().values()) >= MAX_ACTIVE_TASKS:
+def create_task(prompt, *, root=ROOT):
+    if sum(_state(f)[1] == 'running' for f in _catalog(root).values()) >= MAX_ACTIVE_TASKS:
         raise HTTPException(429, '当前任务过多，请稍后重试')
     task_id = str(uuid4())
-    _put(_prefix(task_id) + '00.running.json', {'prompt': prompt, 'plan': [], 'history': []})
+    _put(_prefix(task_id, root) + '00.running.json', {'prompt': prompt, 'plan': [], 'history': []})
     return {'task_id': task_id}
 
 
-def list_tasks():
+def list_tasks(*, root=ROOT):
     initial = '00.running.json'
     tasks = [(files[initial], task_id, _state(files)[1])
-             for task_id, files in _catalog().items() if initial in files]
+             for task_id, files in _catalog(root).items() if initial in files]
     tasks.sort(key=lambda row: row[0].uploaded_at, reverse=True)
     return [{'id': task_id, 'prompt': _read(first.pathname)['prompt'], 'status': state,
              'created_at': first.uploaded_at.isoformat()} for first, task_id, state in tasks[:50]]
 
 
-def delete_tasks(ids):
+def delete_tasks(ids, *, root=ROOT):
     paths = []
     for task_id in ids:
-        files = _files(task_id)
+        files = _files(task_id, root)
         if _state(files)[1] == 'running':
             raise HTTPException(409, '研究正在运行，请等待结束后再删除')
         paths.extend(f.pathname for f in files.values())
@@ -86,9 +86,9 @@ def delete_tasks(ids):
     return ids
 
 
-def status(task_id):
-    revision, state, name = _state(_files(task_id))
-    data = _read(_prefix(task_id) + name)
+def status(task_id, *, root=ROOT):
+    revision, state, name = _state(_files(task_id, root))
+    data = _read(_prefix(task_id, root) + name)
     history = data['history']
     steps = []
     for i, title in enumerate(data['plan']):
@@ -109,9 +109,9 @@ def status(task_id):
     return {'status': state, 'prompt': data['prompt'], 'revision': revision, 'result': result}
 
 
-def advance(task_id, revision, planner, execute):
-    prefix = _prefix(task_id)
-    files = _files(task_id)
+def advance(task_id, revision, planner, execute, *, root=ROOT):
+    prefix = _prefix(task_id, root)
+    files = _files(task_id, root)
     current, state, name = _state(files)
     lock = f'{revision:02d}.lock'
     if current != revision or state != 'running' or lock in files:
@@ -121,7 +121,7 @@ def advance(task_id, revision, planner, execute):
         # Create-only write arbitrates between tabs and concurrent function instances.
         _put(prefix + lock, {})
     except blob.BlobError:
-        if lock in _files(task_id):
+        if lock in _files(task_id, root):
             return {'advanced': False}
         raise
     try:

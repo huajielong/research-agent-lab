@@ -14,4 +14,5 @@
 .demo .task-heading .eyebrow{font-size:12px}
 .demo .progress-meta{gap:12px;line-height:1.7}
 .demo #stepCount{white-space:nowrap}
+.guest-note{font-size:13px;line-height:1.65;margin:10px 0 0}
 #accessDialog label{display:block;margin:20px 0 8px}#accessDialog .search-input{width:100%}
