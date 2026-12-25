@@ -2,25 +2,18 @@
 
 输入一个研究问题，查看智能体如何检索资料、撰写和审阅报告，最后导出 Markdown 或 HTML。
 
-**[打开完整工作台 · 无需密钥](https://research-agent-weld-chi.vercel.app/)**　·　[查看示例报告](https://research-agent-weld-chi.vercel.app/?demo=1)　·　[GitHub 源码](https://github.com/huajielong/research-agent-lab)
-
-打开工作台，输入问题，点击「开始研究」即可生成真实报告。无需注册或填写密钥。研究期间请保持页面打开，完成后可复制全文或下载 Markdown 和 HTML。只想看看效果，可以打开使用虚构数据的只读示例。
+**[打开完整工作台 · 体验](https://research-agent-weld-chi.vercel.app/)**　
+打开工作台，输入问题，点击「开始研究」即可生成真实报告。无需注册或填写密钥。研究期间请保持页面打开，完成后可复制全文或下载 Markdown 和 HTML。
 
 研究记录保存在云端，通过当前浏览器的 Cookie 访问。换浏览器、清除 Cookie 或连续 30 天未打开工作台后，将无法找回原来的访客记录。请及时下载报告，勿提交敏感信息。
 
 [![19 秒工作台演示：选题、跟踪研究进度、打开历史报告、回看工具调用和导出报告](docs/demo/research-workspace-preview.gif)](docs/demo/research-workspace-highlights.mp4?raw=true)
 
-[观看 19 秒精剪版（MP4，1600 × 1000）](docs/demo/research-workspace-highlights.mp4?raw=true) · [原始录屏（1 分 08 秒，95.7 MiB）](docs/demo/research-workspace.mp4?raw=true)
+[观看 19 秒精剪版（MP4，1600 × 1000）](docs/demo/research-workspace-highlights.mp4?raw=true)
 
-## Vercel 云端运行
+## 文献来源
 
-Vercel 从 `main.py` 启动 FastAPI。自行部署时请设置 `APP_API_KEY`，并连接一个**私有** Vercel Blob 存储。默认只开放密钥工作台和 `/?demo=1` 只读示例。部署不会迁移本地数据库。
-
-要开放完整工作台，请在 Vercel 生产环境设置 `PUBLIC_WORKSPACE=1` 并重新部署。访客使用各自的浏览器会话，模型和搜索用量计入部署者的账户。原工作台仍可通过 `/?private=1` 输入密钥访问。移除该变量并重新部署即可关闭访客入口。
-
-云端按步骤执行研究，每步结束后保存进度。请保持研究页面打开。离开后，重新打开对应记录即可继续。若某一步超过 300 秒，该次执行会中断。为避免重复调用，系统不会自动重跑超时的步骤。
-
-默认通过项目的 OIDC 身份使用 Vercel AI Gateway。也可用 `OPENAI_MODEL`、`OPENAI_API_KEY` 和 `OPENAI_BASE_URL` 指定兼容模型服务。请留意[模型用量和免费额度](https://vercel.com/docs/ai-gateway/pricing)。云端未设置 `TAVILY_API_KEY` 时使用 Crossref 文献检索，另可查询 arXiv 摘要和 Wikipedia。需要通用网页搜索时再配置 Tavily。
+报告文献检索来自Tavily、arXiv、Wikipedia
 
 ## 本地启动
 
