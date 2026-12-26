@@ -4,9 +4,12 @@
 
 在线体验无需注册或密钥。AI 自动检索、起草和审阅，过程可回看，报告可导出为 Markdown 或 HTML。
 
-**[立即体验](https://huajielong-research-agent.netlify.app/)** · [19 秒演示](https://github.com/huajielong/research-agent/raw/refs/heads/main/docs/demo/research-workspace-highlights.mp4) · [本地安装](#本地安装)
+**[立即体验](https://huajielong-research-agent.netlify.app/)** · [19 秒演示][demo] · [本地安装](#本地安装)
 
-![在工作台输入问题、回看检索结果并导出报告](docs/demo/research-workspace-preview.gif)
+[![19 秒演示：输入问题、回看检索过程、导出研究报告][preview]][demo]
+
+[demo]: https://cdn.jsdelivr.net/gh/huajielong/research-agent@e33fe65d3498237bed6339625d6a49d55d439c3a/docs/demo/research-workspace-highlights.mp4
+[preview]: https://cdn.jsdelivr.net/gh/huajielong/research-agent@e33fe65d3498237bed6339625d6a49d55d439c3a/docs/demo/research-workspace-preview.webp
 
 ## 从网页线索追到论文
 
