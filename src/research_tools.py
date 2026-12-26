@@ -404,7 +404,7 @@ def crossref_search_tool(query: str, max_results: int = 5) -> list[dict]:
         resp = requests.get('https://api.crossref.org/works',
                             params={'query.bibliographic': query, 'rows': max(1, min(8, max_results)),
                                     'select': 'title,author,published,container-title,DOI,URL'},
-                            headers={'User-Agent': 'research-agent-lab/1.0 (https://github.com/huajielong/research-agent-lab)'},
+                            headers={'User-Agent': 'research-agent/1.0 (https://github.com/huajielong/research-agent)'},
                             timeout=10)
         resp.raise_for_status()
         return [{'title': (item.get('title') or [''])[0], 'url': item.get('URL'),
@@ -496,7 +496,7 @@ import wikipedia.wikipedia as _wikipedia
 
 # The package's public API_URL is only a copy; requests use the submodule global.
 _wikipedia.API_URL = 'https://en.wikipedia.org/w/api.php'
-_wikipedia.USER_AGENT = 'research-agent-lab/1.0 (local educational use)'
+_wikipedia.USER_AGENT = 'research-agent/1.0 (local educational use)'
 
 
 def wikipedia_search_tool(query: str, sentences: int = 5) -> List[Dict]:

@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 
-const agent = 'ResearchAgentLab/1.0 (https://huajielong-research-agent.netlify.app/)';
+const agent = 'ResearchAgent/1.0 (https://huajielong-research-agent.netlify.app/)';
 
 async function request(url, options = {}) {
   const response = await fetch(url, {

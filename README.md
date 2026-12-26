@@ -4,7 +4,7 @@
 
 在线体验无需注册或密钥。AI 自动检索、起草和审阅，过程可回看，报告可导出为 Markdown 或 HTML。
 
-**[立即体验](https://huajielong-research-agent.netlify.app/)** · [19 秒演示](https://github.com/huajielong/research-agent-lab/raw/refs/heads/main/docs/demo/research-workspace-highlights.mp4) · [本地安装](#本地安装)
+**[立即体验](https://huajielong-research-agent.netlify.app/)** · [19 秒演示](https://github.com/huajielong/research-agent/raw/refs/heads/main/docs/demo/research-workspace-highlights.mp4) · [本地安装](#本地安装)
 
 ![在工作台输入问题、回看检索结果并导出报告](docs/demo/research-workspace-preview.gif)
 
@@ -34,8 +34,8 @@
 Git · Python 3.10+ · 默认使用 SQLite
 
 ```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/huajielong/research-agent-lab.git
-cd research-agent-lab
+git clone --depth 1 --filter=blob:none --sparse https://github.com/huajielong/research-agent.git
+cd research-agent
 git sparse-checkout set src static templates tests docker
 ```
 
