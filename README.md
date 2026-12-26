@@ -4,9 +4,9 @@
 
 在线体验无需注册或密钥。AI 自动检索、起草和审阅，过程可回看，报告可导出为 Markdown 或 HTML。
 
-**[立即体验](https://research-agent-weld-chi.vercel.app/)** · [19 秒演示](https://github.com/huajielong/research-agent-lab/raw/refs/heads/main/docs/demo/research-workspace-highlights.mp4) · [本地安装](#本地安装)
+**[立即体验](https://huajielong-research-agent.netlify.app/)** · [19 秒演示](https://github.com/huajielong/research-agent-lab/raw/refs/heads/main/docs/demo/research-workspace-highlights.mp4) · [本地安装](#本地安装)
 
-[![在工作台输入问题、回看检索结果并导出报告](docs/demo/research-workspace-preview.gif)](https://research-agent-weld-chi.vercel.app/)
+![在工作台输入问题、回看检索结果并导出报告](docs/demo/research-workspace-preview.gif)
 
 ## 从网页线索追到论文
 
@@ -15,10 +15,11 @@
 | 检索工具 | 能帮你核对什么 |
 | --- | --- |
 | **Tavily** | 查官网、技术文档和行业报道，核对功能与定价 |
-| **arXiv** | 按标题、作者或 DOI 找预印本，回看实验方法与适用条件 |
+| **arXiv** | 查预印本和摘要，了解研究方法与结论 |
+| **Crossref** | 核对文献标题、出版信息和 DOI |
 | **Wikipedia** | 按需查术语定义和背景，区分相近概念 |
 
-把这个问题粘贴到[工作台](https://research-agent-weld-chi.vercel.app/)，点击「开始研究」。
+把这个问题粘贴到工作台，点击「开始研究」。
 
 ```text
 产品手册每周更新，客服问答该用 RAG 还是微调？

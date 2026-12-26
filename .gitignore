@@ -208,6 +208,10 @@ __marimo__/
 
 # Local configuration, research data and preview artifacts
 .vercel/
+.netlify/
+node_modules/
+netlify/public/
+!netlify/lib/
 .env.*
 !.env.example
 *.db
